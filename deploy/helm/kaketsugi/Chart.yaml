@@ -1,0 +1,20 @@
+apiVersion: v2
+name: kaketsugi
+description: Kaketsugi (kkt) — CVE Backport Automation Pipeline
+type: application
+version: 0.1.0
+appVersion: "0.1.0-dev"
+
+dependencies:
+  - name: nats
+    version: "1.2.*"
+    repository: "https://nats-io.github.io/k8s/helm/charts/"
+    condition: nats.enabled
+  - name: temporal
+    version: "0.45.*"
+    repository: "https://charts.temporal.io"
+    condition: temporal.enabled
+  - name: postgresql
+    version: "16.*"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: postgresql.enabled

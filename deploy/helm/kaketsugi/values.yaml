@@ -1,0 +1,165 @@
+# Kaketsugi Helm Values
+# Override these per environment (dev, staging, production).
+
+# --- NATS JetStream ---
+nats:
+  enabled: true
+  config:
+    jetstream:
+      enabled: true
+      fileStore:
+        pvc:
+          size: 10Gi
+    cluster:
+      enabled: false  # Set true + replicas: 3 for production.
+      replicas: 1
+
+# --- Temporal ---
+temporal:
+  enabled: true
+  server:
+    replicaCount: 1  # Scale for production.
+  cassandra:
+    enabled: false
+  postgresql:
+    enabled: true  # Uses the shared PostgreSQL below.
+  schema:
+    setup:
+      enabled: true
+    update:
+      enabled: true
+  web:
+    enabled: true
+    ingress:
+      enabled: true
+      annotations:
+        # Authentik proxy provider handles auth for the web UI.
+        nginx.ingress.kubernetes.io/auth-url: "https://auth.suse.internal/outpost.goauthentik.io/auth/nginx"
+        nginx.ingress.kubernetes.io/auth-signin: "https://auth.suse.internal/outpost.goauthentik.io/start?rd=$escaped_request_uri"
+
+# --- PostgreSQL (Temporal persistence backend) ---
+postgresql:
+  enabled: true
+  auth:
+    postgresPassword: ""  # Set via secret.
+    database: temporal
+  primary:
+    persistence:
+      size: 20Gi
+
+# --- kkt API Server ---
+api:
+  replicaCount: 2
+  image:
+    repository: registry.suse.internal/kaketsugi/api
+    tag: latest
+  env:
+    KKT_OIDC_ISSUER: "https://auth.suse.internal/application/o/kaketsugi/"
+    KKT_OIDC_CLIENT_ID: "kaketsugi"
+    KKT_OIDC_ELEVATED_CLIENT_ID: "kaketsugi-elevated"
+    KKT_OIDC_ELEVATED_ACR: "urn:authentik:acr:fido2"
+    NATS_URL: "nats://kaketsugi-nats:4222"
+  service:
+    type: ClusterIP
+    port: 8080
+  ingress:
+    enabled: true
+    host: kkt.suse.internal
+    annotations:
+      nginx.ingress.kubernetes.io/ssl-redirect: "true"
+
+# --- Pipeline Stage Workers ---
+# Each stage is deployed as a Deployment with configurable replicas.
+# Stages not yet implemented have replicaCount: 0.
+stages:
+  monitor:
+    replicaCount: 1
+    image:
+      repository: registry.suse.internal/kaketsugi/monitor
+      tag: latest
+    env:
+      SMASH_API_URL: ""  # Set per environment.
+      SMASH_API_TOKEN: ""  # Set via secret.
+      NATS_URL: "nats://kaketsugi-nats:4222"
+      POLL_INTERVAL: "60s"
+
+  triage:
+    replicaCount: 1
+    image:
+      repository: registry.suse.internal/kaketsugi/triage
+      tag: latest
+
+  fix-acquire:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/fix-acquire
+      tag: latest
+
+  product-scan:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/product-scan
+      tag: latest
+
+  prereq-analyze:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/prereq-analyze
+      tag: latest
+
+  workspace:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/workspace
+      tag: latest
+
+  patch-apply:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/patch-apply
+      tag: latest
+
+  equivalence:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/equivalence
+      tag: latest
+
+  review:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/review
+      tag: latest
+
+  build:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/build
+      tag: latest
+
+  test:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/test
+      tag: latest
+
+  submit:
+    replicaCount: 0
+    image:
+      repository: registry.suse.internal/kaketsugi/submit
+      tag: latest
+
+# --- Workspace Storage ---
+workspaceStorage:
+  # PVC for the content-addressable source cache and intervention workspaces.
+  size: 100Gi
+  storageClass: ""  # Use cluster default.
+
+# --- Observability ---
+monitoring:
+  prometheus:
+    enabled: true
+    serviceMonitor: true
+  grafana:
+    enabled: false  # Assumes external Grafana instance.
+    dashboardConfigMap: kaketsugi-dashboards

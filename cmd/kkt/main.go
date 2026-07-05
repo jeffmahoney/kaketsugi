@@ -1,35 +1,56 @@
-// kkt is the Kaketsugi CLI tool for interacting with the CVE backport
+// kkt is the Kaketsugi CLI — the command-line interface for the CVE backport
 // automation pipeline.
-//
-// Commands:
-//
-//	kkt login       Authenticate via Authentik (standard tier, device flow)
-//	kkt elevate     Step-up authentication (FIDO2 hardware token, 45-min window)
-//	kkt logout      Revoke tokens and clear credentials
-//	kkt list        List active CVEs and work items
-//	kkt status      Show per-product status for a CVE
-//	kkt checkout    Check out intervention workspaces locally
-//	kkt submit      Submit corrected patches back to the pipeline (elevated)
-//	kkt approve     Approve a human review item (elevated)
-//	kkt reject      Reject a human review item (elevated)
-//	kkt cancel      Cancel a CVE's pipeline processing (elevated, admin)
-//	kkt reprioritize Change a CVE's priority (elevated, admin)
-//	kkt log         View audit log entries for a CVE or work item
 package main
 
 import (
-	"fmt"
 	"os"
+
+	"github.com/spf13/cobra"
+)
+
+var (
+	// Flags
+	apiURL     string
+	configPath string
 )
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: kkt <command> [args]")
-		fmt.Fprintln(os.Stderr, "Run 'kkt help' for available commands.")
-		os.Exit(1)
+	root := &cobra.Command{
+		Use:   "kkt",
+		Short: "Kaketsugi — CVE backport automation pipeline",
+		Long: `kkt is the CLI for the Kaketsugi (掛け継ぎ) CVE backport automation
+pipeline. It provides authentication, pipeline status inspection, and
+human intervention workflows for SUSE Linux product maintenance.`,
+		SilenceUsage: true,
 	}
 
-	// TODO: implement command dispatch (Phase 0)
-	fmt.Fprintf(os.Stderr, "kkt: command %q not yet implemented\n", os.Args[1])
-	os.Exit(1)
+	root.PersistentFlags().StringVar(&apiURL, "api-url", envOrDefault("KKT_API_URL", "https://kkt.suse.internal"), "kkt API server URL")
+	root.PersistentFlags().StringVar(&configPath, "config", envOrDefault("KKT_CONFIG", ""), "config file path")
+
+	root.AddCommand(
+		newLoginCmd(),
+		newElevateCmd(),
+		newLogoutCmd(),
+		newListCmd(),
+		newStatusCmd(),
+		newCheckoutCmd(),
+		newSubmitCmd(),
+		newApproveCmd(),
+		newRejectCmd(),
+		newCancelCmd(),
+		newReprioritizeCmd(),
+		newLogCmd(),
+		newVersionCmd(),
+	)
+
+	if err := root.Execute(); err != nil {
+		os.Exit(1)
+	}
+}
+
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
 }
