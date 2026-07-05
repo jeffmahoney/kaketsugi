@@ -1,0 +1,91 @@
+# lefthook.yml — commit this to the repo root
+min_version: 1.10.0
+
+prepare-commit-msg:
+  jobs:
+    - name: add-signoff
+      run: |
+        case "{2}" in
+          merge|squash) exit 0 ;;
+        esac
+        git config user.email >/dev/null || \
+          { echo "set git user.email"; exit 1; }
+        user="$(git config user.name)"
+        email="$(git config user.email)"
+        git interpret-trailers --if-exists doNothing \
+          --trailer "Signed-off-by: ${user} <${email}>" --in-place {1}
+
+pre-commit:
+  parallel: true
+  jobs:
+    # gofumpt and golangci-lint --fix both rewrite .go files, so they run
+    # piped (sequentially) to avoid racing each other on the same file.
+    - name: format-and-lint
+      glob: "*.go"
+      group:
+        piped: true
+        jobs:
+          - name: gofumpt
+            run: gofumpt -w {staged_files}
+            stage_fixed: true
+          - name: golangci-lint
+            # No {staged_files} here on purpose: golangci-lint needs
+            # whole-package context or it emits bogus "typecheck" errors on
+            # individual files.  --new-from-rev limits *reporting* to your
+            # changed lines; the glob above is what gates whether this job
+            # runs at all.
+            run: golangci-lint run --new-from-rev=HEAD --fix
+            stage_fixed: true
+
+    - name: go-mod-tidy
+      glob: "go.{mod,sum}"
+      run: go mod tidy && git diff --exit-code go.mod go.sum
+
+    - name: gitleaks
+      run: gitleaks git --staged --no-banner --redact .
+
+    - name: go vet
+      glob: "*.go"
+      run: go vet ./...
+      fail_text: "go vet found issues."
+
+    - name: yaml lint
+      glob: "*.{yaml,yml}"
+      run: yamllint -d relaxed {staged_files}
+      fail_text: "YAML lint errors found."
+
+    - name: json validate
+      glob: "*.json"
+      run: |
+        for f in {staged_files}; do
+          python3 -m json.tool "$f" > /dev/null || exit 1
+        done
+      fail_text: "Invalid JSON in staged files."
+
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: golangci-lint-full
+      run: golangci-lint run ./...
+
+    - name: test
+      run: go test -race -shuffle=on ./...
+
+    - name: govulncheck
+      run: govulncheck ./...
+
+# Optional — DCO enforcement, handy in kernel/openSUSE-adjacent repos.
+commit-msg:
+  jobs:
+    - name: dco-signoff
+      run: |
+        grep -qE '^Signed-off-by: .+ <.+@.+>' {1} || \
+         { echo "Missing Signed-off-by — commit with -s"; exit 1; }
+
+post-merge:
+  files: git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD
+  jobs:
+    - name: sync-hooks
+      glob: "lefthook.yml"
+      run: lefthook install
