@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kaketsugi.suse.internal/schemas/envelope.schema.json",
+  "title": "Kaketsugi Message Envelope",
+  "description": "Standard envelope carried by every inter-stage message in the Kaketsugi pipeline. The provenance block accumulates through the pipeline; each stage appends to it, no stage overwrites prior entries.",
+  "type": "object",
+  "required": ["trace_id", "cve_id", "work_item_id", "stage", "event_type", "timestamp", "provenance", "payload"],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "description": "Globally unique identifier assigned at CVE ingestion. Format: UUID v7 (time-ordered).",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "cve_id": {
+      "type": "string",
+      "description": "CVE identifier.",
+      "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
+    },
+    "work_item_id": {
+      "type": "string",
+      "description": "Unique identifier for a specific (CVE, product, package) work item. Format: <trace_id>:<product>:<package>. For pre-fan-out stages (1-3), product and package may be '_' placeholders."
+    },
+    "stage": {
+      "type": "string",
+      "description": "Name of the emitting stage.",
+      "enum": [
+        "monitor", "triage", "fix_acquisition", "product_scan",
+        "prereq_analysis", "workspace", "patch_apply", "equivalence",
+        "review", "build", "test", "submit", "orchestrator",
+        "human_intervention"
+      ]
+    },
+    "event_type": {
+      "type": "string",
+      "description": "Specific event within the stage.",
+      "enum": [
+        "cve.discovered", "cve.state_changed", "cve.triaged",
+        "fix.acquired", "fix.pending_input",
+        "product.affected", "product.already_fixed", "product.not_affected",
+        "prerequisites.resolved",
+        "workspace.ready",
+        "patch.applied", "patch.failed",
+        "equivalence.checked",
+        "review.passed", "review.failed",
+        "build.succeeded", "build.failed",
+        "test.passed", "test.failed",
+        "sr.created",
+        "intervention.requested", "intervention.submitted"
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp of event emission."
+    },
+    "schema_version": {
+      "type": "string",
+      "description": "Envelope schema version for forward compatibility.",
+      "const": "1.0.0"
+    },
+    "provenance": {
+      "$ref": "#/$defs/provenance"
+    },
+    "payload": {
+      "type": "object",
+      "description": "Stage-specific data. Schema varies by event_type; see schemas/events/ for per-event schemas."
+    }
+  },
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "description": "Accumulated provenance data. Each stage appends; no stage overwrites prior entries.",
+      "required": ["human_review_required", "human_review_reasons", "human_interventions"],
+      "properties": {
+        "patch_apply_method": {
+          "type": ["string", "null"],
+          "enum": [null, "clean", "fuzz", "git-merge", "boro-apply", "manual"],
+          "description": "How the patch was applied. Null if patch application has not yet been attempted."
+        },
+        "fuzz_offset": {
+          "type": ["integer", "null"],
+          "description": "Fuzz offset when patch_apply_method is 'fuzz'."
+        },
+        "diffstat_original": {
+          "type": ["object", "null"],
+          "description": "Diffstat of the original upstream patch."
+        },
+        "diffstat_applied": {
+          "type": ["object", "null"],
+          "description": "Diffstat of what was actually applied. Differs from diffstat_original when apply method is not 'clean'."
+        },
+        "prerequisites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/prerequisite"
+          },
+          "description": "Ordered list of prerequisite patches identified at Stage 5."
+        },
+        "human_review_required": {
+          "type": "boolean",
+          "description": "Whether this work item requires human review before proceeding."
+        },
+        "human_review_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "fuzz_applied", "three_way_merge", "ai_conflict_resolution",
+              "semantic_divergence", "unresolved_prerequisites",
+              "no_automated_tests", "manual_patch"
+            ]
+          },
+          "description": "Reasons human review is required."
+        },
+        "human_interventions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/human_intervention"
+          },
+          "description": "Record of human interventions performed on this work item."
+        },
+        "equivalence_risk": {
+          "type": ["string", "null"],
+          "enum": [null, "low", "medium", "high"],
+          "description": "Semantic equivalence risk classification from Stage 8."
+        },
+        "review_results": {
+          "type": ["object", "null"],
+          "description": "Structured output from the review stage (Stage 9). Schema varies by review plugin.",
+          "properties": {
+            "reviewer": {
+              "type": "string",
+              "description": "Review tool or human reviewer identity."
+            },
+            "verdict": {
+              "type": "string",
+              "enum": ["pass", "fail", "pass_with_comments"]
+            },
+            "comments": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "build_results": {
+          "type": ["object", "null"],
+          "description": "Build outcome data from Stage 10.",
+          "properties": {
+            "ibs_project": { "type": "string" },
+            "build_log_url": { "type": "string", "format": "uri" },
+            "architectures": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "enum": ["succeeded", "failed", "excluded"]
+              }
+            }
+          }
+        },
+        "test_results": {
+          "type": ["object", "null"],
+          "description": "Test outcome data from Stage 11.",
+          "properties": {
+            "harness": { "type": "string" },
+            "passed": { "type": "integer" },
+            "failed": { "type": "integer" },
+            "skipped": { "type": "integer" },
+            "log_url": { "type": "string", "format": "uri" }
+          }
+        }
+      }
+    },
+    "prerequisite": {
+      "type": "object",
+      "required": ["commit_hash", "subject"],
+      "properties": {
+        "commit_hash": {
+          "type": "string",
+          "description": "Full git commit hash of the prerequisite."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Commit subject line."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["included", "missing", "not_required"],
+          "description": "Whether this prerequisite is present in the target."
+        },
+        "patch_file": {
+          "type": ["string", "null"],
+          "description": "Filename of the prerequisite patch if it was fetched."
+        }
+      }
+    },
+    "human_intervention": {
+      "type": "object",
+      "required": ["actor", "timestamp", "failure_stage", "failure_reason"],
+      "properties": {
+        "actor": {
+          "type": "string",
+          "description": "Authentik username of the developer who performed the intervention."
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "failure_stage": {
+          "type": "string",
+          "enum": ["patch_apply", "review", "build", "test"]
+        },
+        "failure_reason": {
+          "type": "string",
+          "description": "Reason from the original failure event."
+        },
+        "notes": {
+          "type": ["string", "null"],
+          "description": "Developer's description of changes made."
+        },
+        "auth_method": {
+          "type": "string",
+          "description": "Authentication method used (e.g., 'fido2-webauthn')."
+        }
+      }
+    }
+  }
+}
