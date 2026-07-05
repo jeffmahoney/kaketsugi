@@ -14,19 +14,19 @@ import (
 
 // consumerDefs defines all pipeline stage consumers.
 var consumerDefs = []kktnats.ConsumerConfig{
-	{Name: "stage-triage", FilterSubject: "kkt.monitor.cve.discovered", MaxAckPending: 100},
-	{Name: "stage-fix-acquire", FilterSubject: "kkt.triage.cve.triaged", MaxAckPending: 100},
-	{Name: "stage-product-scan", FilterSubject: "kkt.fix_acquisition.fix.acquired", MaxAckPending: 50},
-	{Name: "stage-prereq", FilterSubject: "kkt.product_scan.product.affected.>", MaxAckPending: 50},
-	{Name: "stage-workspace", FilterSubject: "kkt.prereq_analysis.prerequisites.resolved.>", MaxAckPending: 50},
-	{Name: "stage-patch-apply", FilterSubject: "kkt.workspace.workspace.ready.>", MaxAckPending: 20},
-	{Name: "stage-equivalence", FilterSubject: "kkt.patch_apply.patch.applied.>", MaxAckPending: 50},
-	{Name: "stage-equivalence-reentry", FilterSubject: "kkt.intervention.submitted.>", MaxAckPending: 20},
-	{Name: "stage-review", FilterSubject: "kkt.equivalence.equivalence.checked.>", MaxAckPending: 20},
-	{Name: "stage-build", FilterSubject: "kkt.review.review.passed.>", MaxAckPending: 10},
-	{Name: "stage-test", FilterSubject: "kkt.build.build.succeeded.>", MaxAckPending: 10},
-	{Name: "stage-submit", FilterSubject: "kkt.test.test.passed.>", MaxAckPending: 10},
-	{Name: "orchestrator", FilterSubject: "kkt.>", MaxAckPending: 500},
+	{Name: "stage-triage", FilterSubject: "kkt.stage.monitor.cve.discovered", MaxAckPending: 100},
+	{Name: "stage-fix-acquire", FilterSubject: "kkt.stage.triage.cve.triaged", MaxAckPending: 100},
+	{Name: "stage-product-scan", FilterSubject: "kkt.stage.fix_acquisition.fix.acquired", MaxAckPending: 50},
+	{Name: "stage-prereq", FilterSubject: "kkt.stage.product_scan.product.affected.>", MaxAckPending: 50},
+	{Name: "stage-workspace", FilterSubject: "kkt.stage.prereq_analysis.prerequisites.resolved.>", MaxAckPending: 50},
+	{Name: "stage-patch-apply", FilterSubject: "kkt.stage.workspace.workspace.ready.>", MaxAckPending: 20},
+	{Name: "stage-equivalence", FilterSubject: "kkt.stage.patch_apply.patch.applied.>", MaxAckPending: 50},
+	{Name: "stage-equivalence-reentry", FilterSubject: "kkt.stage.intervention.submitted.>", MaxAckPending: 20},
+	{Name: "stage-review", FilterSubject: "kkt.stage.equivalence.equivalence.checked.>", MaxAckPending: 20},
+	{Name: "stage-build", FilterSubject: "kkt.stage.review.review.passed.>", MaxAckPending: 10},
+	{Name: "stage-test", FilterSubject: "kkt.stage.build.build.succeeded.>", MaxAckPending: 10},
+	{Name: "stage-submit", FilterSubject: "kkt.stage.test.test.passed.>", MaxAckPending: 10},
+	{Name: "orchestrator", FilterSubject: "kkt.stage.>", MaxAckPending: 500},
 }
 
 func main() {

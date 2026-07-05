@@ -110,10 +110,10 @@ func (c *Client) Close() {
 // EnsureStreams creates the pipeline and audit streams if they don't exist.
 // Safe to call on every startup.
 func (c *Client) EnsureStreams(ctx context.Context) error {
-	// Pipeline stream.
+	// Pipeline stream — captures all non-audit pipeline events.
 	_, err := c.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:       c.config.PipelineStream,
-		Subjects:   []string{"kkt.>"},
+		Subjects:   []string{"kkt.stage.>"},
 		Storage:    jetstream.FileStorage,
 		Retention:  jetstream.LimitsPolicy,
 		MaxAge:     c.config.MaxAge,
@@ -126,7 +126,7 @@ func (c *Client) EnsureStreams(ctx context.Context) error {
 	}
 	c.logger.Info("pipeline stream ready", "name", c.config.PipelineStream)
 
-	// Audit stream (unlimited retention).
+	// Audit stream (unlimited retention, separate subject namespace).
 	_, err = c.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:      c.config.AuditStream,
 		Subjects:  []string{"kkt.audit.>"},
@@ -148,7 +148,7 @@ func (c *Client) EnsureStreams(ctx context.Context) error {
 // Pre-fan-out events (no product/package): kkt.{stage}.{event_type}
 // Post-fan-out events: kkt.{stage}.{event_type}.{product}.{package}
 func subjectFor(env *envelope.Envelope) string {
-	base := fmt.Sprintf("kkt.%s.%s", env.Stage, env.EventType)
+	base := fmt.Sprintf("kkt.stage.%s.%s", env.Stage, env.EventType)
 
 	// Parse work item ID to extract product and package.
 	parts := strings.SplitN(env.WorkItemID, ":", 3)

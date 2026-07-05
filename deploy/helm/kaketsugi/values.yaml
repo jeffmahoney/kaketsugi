@@ -1,6 +1,21 @@
 # Kaketsugi Helm Values
 # Override these per environment (dev, staging, production).
 
+# --- Global ---
+environment: development  # "development" or "production"; controls NATS replica count in setup job.
+
+# Secret backend. Currently supports "kubernetes" (native Kubernetes Secrets).
+# Future options: "vault", "sealed-secrets", "external-secrets".
+# Changing this value requires corresponding changes to the _helpers.tpl
+# secretVolumes template.
+secretBackend: kubernetes
+
+# --- Authentik OIDC ---
+authentik:
+  enabled: true
+  # URL of the Authentik outpost (the proxy/forward-auth endpoint).
+  outpostURL: "https://auth.suse.internal"
+
 # --- NATS JetStream ---
 nats:
   enabled: true
@@ -33,9 +48,11 @@ temporal:
     ingress:
       enabled: true
       annotations:
-        # Authentik proxy provider handles auth for the web UI.
-        nginx.ingress.kubernetes.io/auth-url: "https://auth.suse.internal/outpost.goauthentik.io/auth/nginx"
-        nginx.ingress.kubernetes.io/auth-signin: "https://auth.suse.internal/outpost.goauthentik.io/start?rd=$escaped_request_uri"
+        # Authentik ForwardAuth middleware.
+        # Set to match your release name and namespace:
+        # <namespace>-<release>-kaketsugi-authentik-auth@kubernetescrd
+        traefik.ingress.kubernetes.io/router.middlewares: >-
+          kaketsugi-authentik-auth@kubernetescrd
 
 # --- PostgreSQL (Temporal persistence backend) ---
 postgresql:
@@ -65,8 +82,15 @@ api:
   ingress:
     enabled: true
     host: kkt.suse.internal
-    annotations:
-      nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    annotations: {}
+    tls:
+      secretName: kkt-api-tls
+  # Secrets mounted into the API container. Each entry creates a volume
+  # from the configured secretBackend.
+  # secrets:
+  #   - name: oidc-client-secret
+  #     secretName: kaketsugi-oidc
+  #     mountPath: /etc/kkt/secrets/oidc
 
 # --- Pipeline Stage Workers ---
 # Each stage is deployed as a Deployment with configurable replicas.

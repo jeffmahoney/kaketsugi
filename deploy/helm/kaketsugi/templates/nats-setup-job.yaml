@@ -1,0 +1,30 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "kaketsugi.fullname" . }}-nats-setup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaketsugi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nats-setup
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "10"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- $ctx := dict "Release" .Release "component" "nats-setup" }}
+        {{- include "kaketsugi.selectorLabels" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "kaketsugi.fullname" . }}
+      restartPolicy: OnFailure
+      containers:
+        - name: nats-setup
+          image: "{{ .Values.api.image.repository | replace "/api" "/nats-setup" }}:{{ .Values.api.image.tag }}"
+          env:
+            - name: NATS_URL
+              value: {{ .Values.api.env.NATS_URL | quote }}
+            - name: KKT_ENV
+              value: {{ .Values.environment | default "development" | quote }}

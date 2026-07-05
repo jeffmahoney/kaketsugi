@@ -1,0 +1,48 @@
+{{- range $name, $stage := .Values.stages }}
+{{- if gt (int $stage.replicaCount) 0 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kaketsugi.fullname" $ }}-{{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "kaketsugi.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  replicas: {{ $stage.replicaCount }}
+  selector:
+    matchLabels:
+      {{- $ctx := dict "Release" $.Release "component" $name }}
+      {{- include "kaketsugi.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kaketsugi.selectorLabels" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "kaketsugi.fullname" $ }}
+      containers:
+        - name: {{ $name }}
+          image: "{{ $stage.image.repository }}:{{ $stage.image.tag }}"
+          envFrom:
+            - configMapRef:
+                name: {{ include "kaketsugi.fullname" $ }}-config
+          {{- with $stage.env }}
+          env:
+            {{- range $k, $v := . }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- end }}
+          {{- if $stage.secrets }}
+          volumeMounts:
+            {{- include "kaketsugi.secretVolumeMounts" (dict "secrets" $stage.secrets) | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml (default (dict) $stage.resources) | nindent 12 }}
+      {{- if $stage.secrets }}
+      volumes:
+        {{- include "kaketsugi.secretVolumes" (dict "secrets" $stage.secrets "secretBackend" $.Values.secretBackend) | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- end }}

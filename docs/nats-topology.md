@@ -8,7 +8,7 @@ All pipeline events flow through a single JetStream stream with subject-based fi
 
 | Property | Value |
 |---|---|
-| Subjects | `kkt.>` |
+| Subjects | `kkt.stage.>` |
 | Storage | File |
 | Retention | Limits (configurable, default 30 days) |
 | Max Age | 30 days |
@@ -19,52 +19,52 @@ All pipeline events flow through a single JetStream stream with subject-based fi
 ## Subject Hierarchy
 
 ```
-kkt.{stage}.{event_type}[.{product}[.{package}]]
+kkt.stage.{stage}.{event_type}[.{product}[.{package}]]
 ```
 
 ### Pre-fan-out subjects (no product/package qualifier)
 
 ```
-kkt.monitor.cve.discovered
-kkt.monitor.cve.state_changed
-kkt.triage.cve.triaged
-kkt.fix_acquisition.fix.acquired
-kkt.fix_acquisition.fix.pending_input
+kkt.stage.monitor.cve.discovered
+kkt.stage.monitor.cve.state_changed
+kkt.stage.triage.cve.triaged
+kkt.stage.fix_acquisition.fix.acquired
+kkt.stage.fix_acquisition.fix.pending_input
 ```
 
 ### Post-fan-out subjects (product and package qualified)
 
 ```
-kkt.product_scan.product.affected.{product}.{package}
-kkt.product_scan.product.already_fixed.{product}.{package}
-kkt.product_scan.product.not_affected.{product}.{package}
-kkt.prereq_analysis.prerequisites.resolved.{product}.{package}
-kkt.workspace.workspace.ready.{product}.{package}
-kkt.patch_apply.patch.applied.{product}.{package}
-kkt.patch_apply.patch.failed.{product}.{package}
-kkt.equivalence.equivalence.checked.{product}.{package}
-kkt.review.review.passed.{product}.{package}
-kkt.review.review.failed.{product}.{package}
-kkt.build.build.succeeded.{product}.{package}
-kkt.build.build.failed.{product}.{package}
-kkt.test.test.passed.{product}.{package}
-kkt.test.test.failed.{product}.{package}
-kkt.submit.sr.created.{product}.{package}
+kkt.stage.product_scan.product.affected.{product}.{package}
+kkt.stage.product_scan.product.already_fixed.{product}.{package}
+kkt.stage.product_scan.product.not_affected.{product}.{package}
+kkt.stage.prereq_analysis.prerequisites.resolved.{product}.{package}
+kkt.stage.workspace.workspace.ready.{product}.{package}
+kkt.stage.patch_apply.patch.applied.{product}.{package}
+kkt.stage.patch_apply.patch.failed.{product}.{package}
+kkt.stage.equivalence.equivalence.checked.{product}.{package}
+kkt.stage.review.review.passed.{product}.{package}
+kkt.stage.review.review.failed.{product}.{package}
+kkt.stage.build.build.succeeded.{product}.{package}
+kkt.stage.build.build.failed.{product}.{package}
+kkt.stage.test.test.passed.{product}.{package}
+kkt.stage.test.test.failed.{product}.{package}
+kkt.stage.submit.sr.created.{product}.{package}
 ```
 
 ### Human intervention subjects
 
 ```
-kkt.intervention.requested.{product}.{package}
-kkt.intervention.submitted.{product}.{package}
+kkt.stage.intervention.requested.{product}.{package}
+kkt.stage.intervention.submitted.{product}.{package}
 ```
 
 ### Orchestrator subjects
 
 ```
-kkt.orchestrator.cve.cancelled
-kkt.orchestrator.cve.reprioritized
-kkt.orchestrator.cve.complete
+kkt.stage.orchestrator.cve.cancelled
+kkt.stage.orchestrator.cve.reprioritized
+kkt.stage.orchestrator.cve.complete
 ```
 
 ## Consumers
@@ -73,19 +73,19 @@ Each pipeline stage has a durable pull consumer on the `KKT_PIPELINE` stream, fi
 
 | Consumer Name | Filter Subject | Deliver Policy | Ack Policy | Max Ack Pending |
 |---|---|---|---|---|
-| `stage-triage` | `kkt.monitor.cve.discovered` | All | Explicit | 100 |
-| `stage-fix-acquire` | `kkt.triage.cve.triaged` | All | Explicit | 100 |
-| `stage-product-scan` | `kkt.fix_acquisition.fix.acquired` | All | Explicit | 50 |
-| `stage-prereq` | `kkt.product_scan.product.affected.>` | All | Explicit | 50 |
-| `stage-workspace` | `kkt.prereq_analysis.prerequisites.resolved.>` | All | Explicit | 50 |
-| `stage-patch-apply` | `kkt.workspace.workspace.ready.>` | All | Explicit | 20 |
-| `stage-equivalence` | `kkt.patch_apply.patch.applied.>` | All | Explicit | 50 |
-| `stage-equivalence-reentry` | `kkt.intervention.submitted.>` | All | Explicit | 20 |
-| `stage-review` | `kkt.equivalence.equivalence.checked.>` | All | Explicit | 20 |
-| `stage-build` | `kkt.review.review.passed.>` | All | Explicit | 10 |
-| `stage-test` | `kkt.build.build.succeeded.>` | All | Explicit | 10 |
-| `stage-submit` | `kkt.test.test.passed.>` | All | Explicit | 10 |
-| `orchestrator` | `kkt.>` | All | Explicit | 500 |
+| `stage-triage` | `kkt.stage.monitor.cve.discovered` | All | Explicit | 100 |
+| `stage-fix-acquire` | `kkt.stage.triage.cve.triaged` | All | Explicit | 100 |
+| `stage-product-scan` | `kkt.stage.fix_acquisition.fix.acquired` | All | Explicit | 50 |
+| `stage-prereq` | `kkt.stage.product_scan.product.affected.>` | All | Explicit | 50 |
+| `stage-workspace` | `kkt.stage.prereq_analysis.prerequisites.resolved.>` | All | Explicit | 50 |
+| `stage-patch-apply` | `kkt.stage.workspace.workspace.ready.>` | All | Explicit | 20 |
+| `stage-equivalence` | `kkt.stage.patch_apply.patch.applied.>` | All | Explicit | 50 |
+| `stage-equivalence-reentry` | `kkt.stage.intervention.submitted.>` | All | Explicit | 20 |
+| `stage-review` | `kkt.stage.equivalence.equivalence.checked.>` | All | Explicit | 20 |
+| `stage-build` | `kkt.stage.review.review.passed.>` | All | Explicit | 10 |
+| `stage-test` | `kkt.stage.build.build.succeeded.>` | All | Explicit | 10 |
+| `stage-submit` | `kkt.stage.test.test.passed.>` | All | Explicit | 10 |
+| `orchestrator` | `kkt.stage.>` | All | Explicit | 500 |
 
 ### Serialization constraint
 

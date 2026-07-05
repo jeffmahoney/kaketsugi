@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "kaketsugi.fullname" . }}-workspaces
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaketsugi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: workspace-storage
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: {{ .Values.workspaceStorage.size }}
+  {{- if .Values.workspaceStorage.storageClass }}
+  storageClassName: {{ .Values.workspaceStorage.storageClass | quote }}
+  {{- end }}

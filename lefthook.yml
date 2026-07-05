@@ -51,7 +51,8 @@ pre-commit:
 
     - name: yaml lint
       glob: "*.{yaml,yml}"
-      run: yamllint -d relaxed {staged_files}
+      exclude: "deploy/helm/**/templates/**"
+      run: yamllint {staged_files}
       fail_text: "YAML lint errors found."
 
     - name: json validate

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kaketsugi.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaketsugi.labels" . | nindent 4 }}
+data:
+  NATS_URL: {{ .Values.api.env.NATS_URL | quote }}
+  KKT_OIDC_ISSUER: {{ .Values.api.env.KKT_OIDC_ISSUER | quote }}
+  KKT_OIDC_CLIENT_ID: {{ .Values.api.env.KKT_OIDC_CLIENT_ID | quote }}
+  KKT_OIDC_ELEVATED_CLIENT_ID: {{ .Values.api.env.KKT_OIDC_ELEVATED_CLIENT_ID | quote }}
+  KKT_OIDC_ELEVATED_ACR: {{ .Values.api.env.KKT_OIDC_ELEVATED_ACR | quote }}
