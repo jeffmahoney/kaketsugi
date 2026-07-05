@@ -3,7 +3,8 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 REGISTRY ?= registry.suse.internal/kaketsugi
 BINARIES := kkt api monitor triage fix-acquire product-scan prereq-analyze \
-            workspace patch-apply equivalence review build test submit
+            workspace patch-apply equivalence review build test submit \
+            nats-setup temporal-setup
 
 all: fmt vet lint test build
 
@@ -74,14 +75,15 @@ clean:
 	rm -rf bin/ coverage.out coverage.html
 
 ## Setup: register Temporal search attributes
-temporal-setup:
+temporal-setup: build-temporal-setup
 	@echo "Registering Temporal search attributes..."
-	temporal operator search-attribute create \
-		--name KktCveId --type Text \
-		--name KktProduct --type Text \
-		--name KktPackage --type Text \
-		--name KktPriority --type Text \
-		--name KktCurrentStage --type Text
+	./bin/temporal-setup
+
+## Build the temporal-setup tool
+build-temporal-setup:
+	@mkdir -p bin
+	CGO_ENABLED=0 go build -ldflags="-s -w" \
+		-o bin/temporal-setup ./cmd/temporal-setup
 
 ## Print help
 help:

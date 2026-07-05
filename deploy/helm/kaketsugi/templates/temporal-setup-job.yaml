@@ -1,0 +1,30 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "kaketsugi.fullname" . }}-temporal-setup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kaketsugi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: temporal-setup
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "20"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 5
+  template:
+    metadata:
+      labels:
+        {{- $ctx := dict "Release" .Release "component" "temporal-setup" }}
+        {{- include "kaketsugi.selectorLabels" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "kaketsugi.fullname" . }}
+      restartPolicy: OnFailure
+      containers:
+        - name: temporal-setup
+          image: "{{ .Values.api.image.repository | replace "/api" "/temporal-setup" }}:{{ .Values.api.image.tag }}"
+          env:
+            - name: TEMPORAL_HOST_PORT
+              value: {{ .Values.temporal.hostPort | default "kaketsugi-temporal-frontend:7233" | quote }}
+            - name: TEMPORAL_NAMESPACE
+              value: {{ .Values.temporal.namespace | default "default" | quote }}

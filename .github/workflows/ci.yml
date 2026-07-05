@@ -121,6 +121,7 @@ jobs:
           - test
           - submit
           - nats-setup
+          - temporal-setup
     steps:
       - uses: actions/checkout@v4
 
@@ -154,6 +155,7 @@ jobs:
           - kkt
           - api
           - nats-setup
+          - temporal-setup
     steps:
       - uses: actions/checkout@v4
 
