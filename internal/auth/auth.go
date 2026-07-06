@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/google/renameio/v2"
 	"golang.org/x/oauth2"
 )
 
@@ -320,7 +321,7 @@ func (c *Client) saveCredentials() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(c.config.CredentialPath, data, 0o600)
+	return renameio.WriteFile(c.config.CredentialPath, data, 0o600)
 }
 
 func (c *Client) deleteCredentials() error {

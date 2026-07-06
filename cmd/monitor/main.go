@@ -26,6 +26,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/renameio/v2"
+
 	"github.com/SUSE/kaketsugi/internal/envelope"
 	kktnats "github.com/SUSE/kaketsugi/internal/nats"
 	"github.com/SUSE/kaketsugi/internal/smash"
@@ -394,7 +396,7 @@ func saveState(path string, state *monitorState, logger *slog.Logger) {
 		logger.Error("marshal state failed", "error", err)
 		return
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := renameio.WriteFile(path, data, 0o600); err != nil {
 		logger.Error("save state failed",
 			"path", path,
 			"error", err,
