@@ -2,7 +2,7 @@
 
 Kaketsugi is a CVE backport automation pipeline for SUSE Linux products. It automates the lifecycle of a security fix from CVE ingestion through submit request generation across 10+ LTS release streams.
 
-Named after the Japanese art of invisible mending — *kaketsugi* (掛け継ぎ) — where damaged fabric is repaired so the mend is indistinguishable from the original. A well-executed backport should be equally invisible. Kaketsugi sits alongside [Sashiko](https://github.com/SUSE/sashiko) (kernel patch review) and [Boro](https://github.com/NVIDIA/boro) (patch review and AI-assisted cherry-pick) in a shared textile-repair metaphor.
+Named after the Japanese art of invisible mending — *kaketsugi* (掛け継ぎ) — where damaged fabric is repaired so the mend is indistinguishable from the original. A well-executed backport should be equally invisible. Kaketsugi sits alongside [Sashiko](https://github.com/sashiko-dev/sashiko) (kernel patch review) and [Boro](https://github.com/NVIDIA/boro) (patch review and AI-assisted cherry-pick) in a shared textile-repair metaphor.
 
 ## Architecture
 
