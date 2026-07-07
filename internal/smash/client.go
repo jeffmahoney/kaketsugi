@@ -96,12 +96,60 @@ type CVSSEntry struct {
 }
 
 // AffectedPackage describes a package/product affected by an issue.
+// Fields use FlexString because the SMASH API may return these as
+// either plain strings or nested objects with a "name" field,
+// depending on the serializer configuration.
 type AffectedPackage struct {
-	ID         int     `json:"id"`
-	Package    *string `json:"package"`
-	Codestream *string `json:"codestream"`
-	Product    *string `json:"product"`
-	Relation   *string `json:"relation"`
+	ID         int         `json:"id"`
+	Package    *FlexString `json:"package"`
+	Codestream *FlexString `json:"codestream"`
+	Product    *FlexString `json:"product"`
+	Relation   *FlexString `json:"relation"`
+}
+
+// FlexString handles JSON values that may be either a string or an
+// object with a "name" field. Both unmarshal to a plain string.
+type FlexString struct {
+	Value string
+}
+
+func (f *FlexString) String() string {
+	if f == nil {
+		return ""
+	}
+	return f.Value
+}
+
+func (f *FlexString) UnmarshalJSON(data []byte) error {
+	// Try string first.
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		f.Value = s
+		return nil
+	}
+
+	// Try object with "name" field.
+	var obj struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(data, &obj); err == nil {
+		f.Value = obj.Name
+		return nil
+	}
+
+	// Try null.
+	if string(data) == "null" {
+		f.Value = ""
+		return nil
+	}
+
+	return fmt.Errorf(
+		"FlexString: cannot unmarshal %s", string(data),
+	)
+}
+
+func (f FlexString) MarshalJSON() ([]byte, error) {
+	return json.Marshal(f.Value)
 }
 
 // --- Query parameters ---

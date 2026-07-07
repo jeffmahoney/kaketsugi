@@ -40,8 +40,8 @@ func TestFixtures() []Issue {
 				},
 			},
 			AffectedPackages: []AffectedPackage{
-				{ID: 1, Package: ptr("kernel-source"), Product: ptr("SLE-15-SP6")},
-				{ID: 2, Package: ptr("kernel-source"), Product: ptr("SLE-15-SP5")},
+				{ID: 1, Package: fs("kernel-source"), Product: fs("SLE-15-SP6")},
+				{ID: 2, Package: fs("kernel-source"), Product: fs("SLE-15-SP5")},
 			},
 			CreationDate: &dayAgo,
 			ModifiedDate: &hourAgo,
@@ -70,7 +70,7 @@ func TestFixtures() []Issue {
 				},
 			},
 			AffectedPackages: []AffectedPackage{
-				{ID: 3, Package: ptr("glibc"), Product: ptr("SLE-15-SP6")},
+				{ID: 3, Package: fs("glibc"), Product: fs("SLE-15-SP6")},
 			},
 			CreationDate: &dayAgo,
 			ModifiedDate: &now,
@@ -145,4 +145,4 @@ func StartTestServer(t *testing.T) (*httptest.Server, *Client) {
 	return srv, client
 }
 
-func ptr(s string) *string { return &s }
+func fs(s string) *FlexString { return &FlexString{Value: s} }
