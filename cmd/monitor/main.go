@@ -29,7 +29,6 @@ import (
 	"github.com/google/renameio/v2"
 
 	"github.com/SUSE/kaketsugi/internal/envelope"
-	kktnats "github.com/SUSE/kaketsugi/internal/nats"
 	"github.com/SUSE/kaketsugi/internal/smash"
 )
 
@@ -52,6 +51,7 @@ type monitorConfig struct {
 	NATSUrl      string
 	PollInterval time.Duration
 	StatePath    string
+	Debug        bool
 }
 
 func main() {
@@ -69,6 +69,7 @@ func main() {
 		NATSUrl:      envOrDefault("NATS_URL", "nats://localhost:4222"),
 		PollInterval: parseDuration(envOrDefault("POLL_INTERVAL", "60s"), 60*time.Second),
 		StatePath:    envOrDefault("STATE_PATH", "/var/lib/kkt-monitor/state.json"),
+		Debug:        os.Getenv("KKT_DEBUG") == "1" || hasFlag("--debug"),
 	}
 
 	// Initialize SMASH client.
@@ -77,22 +78,27 @@ func main() {
 		Token:   cfg.SMASHToken,
 	})
 
-	// Initialize NATS client.
-	natsCfg := kktnats.DefaultConfig()
-	natsCfg.URL = cfg.NATSUrl
-	natsClient, err := kktnats.Connect(natsCfg, logger)
-	if err != nil {
-		logger.Error("failed to connect to NATS", "error", err)
-		os.Exit(1)
+	// Initialize publisher (NATS or stdout).
+	var pub Publisher
+	if cfg.Debug {
+		logger.Info("debug mode: events will be written to stdout")
+		pub = &debugPublisher{}
+	} else {
+		var err error
+		pub, err = newNATSPublisher(cfg.NATSUrl, logger)
+		if err != nil {
+			logger.Error("failed to connect to NATS", "error", err)
+			os.Exit(1)
+		}
 	}
-	defer natsClient.Close()
+	defer pub.Close()
 
 	// Load or initialize state.
 	state := loadState(cfg.StatePath, logger)
 
 	monitor := &Monitor{
 		smash:  smashClient,
-		nats:   natsClient,
+		pub:    pub,
 		state:  state,
 		cfg:    cfg,
 		logger: logger,
@@ -111,7 +117,7 @@ func main() {
 // Monitor polls SMASH and emits pipeline events.
 type Monitor struct {
 	smash  *smash.Client
-	nats   *kktnats.Client
+	pub    Publisher
 	state  *monitorState
 	cfg    monitorConfig
 	logger *slog.Logger
@@ -268,7 +274,7 @@ func (m *Monitor) emitDiscovered(ctx context.Context, issue smash.Issue, cveID s
 	}
 
 	priority := severityToPriority(issue.Severity)
-	if err := m.nats.Publish(ctx, env, priority); err != nil {
+	if err := m.pub.Publish(ctx, env, priority); err != nil {
 		return fmt.Errorf("publish: %w", err)
 	}
 
@@ -322,7 +328,7 @@ func (m *Monitor) emitStateChanged(
 	}
 
 	priority := severityToPriority(issue.Severity)
-	if err := m.nats.Publish(ctx, env, priority); err != nil {
+	if err := m.pub.Publish(ctx, env, priority); err != nil {
 		return fmt.Errorf("publish: %w", err)
 	}
 
@@ -417,4 +423,13 @@ func envOrDefault(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func hasFlag(name string) bool {
+	for _, arg := range os.Args[1:] {
+		if arg == name {
+			return true
+		}
+	}
+	return false
 }
