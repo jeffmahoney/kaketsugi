@@ -22,6 +22,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -36,6 +37,32 @@ import (
 type issueState struct {
 	State    string `json:"state"`
 	Severity string `json:"severity"`
+}
+
+// actionableStates are SMASH issue states where work may still be needed.
+// Issues in any other state (Ignore, Resolved, Deleted, etc.) are skipped
+// unless they're already being tracked (in which case a state_changed event
+// is emitted so the orchestrator can cancel in-flight work).
+var actionableStates = map[string]bool{
+	"new":      true,
+	"analysis": true,
+	"analyzed": true,
+}
+
+// isActionable returns true if the issue state indicates work may be needed.
+func isActionable(state string) bool {
+	return actionableStates[strings.ToLower(state)]
+}
+
+// hasAffectedPackages returns true if at least one affected_packages entry
+// has a relation indicating work is needed (i.e., "Affected").
+func hasAffectedPackages(pkgs []smash.AffectedPackage) bool {
+	for _, pkg := range pkgs {
+		if pkg.Relation != nil && pkg.Relation.String() == "Affected" {
+			return true
+		}
+	}
+	return false
 }
 
 // monitorState holds the persistent cursor and state cache.
@@ -167,7 +194,7 @@ func (m *Monitor) poll(ctx context.Context) {
 		"issues_returned", len(issues),
 	)
 
-	var newCount, changedCount int
+	var newCount, changedCount, skippedCount int
 	var latestMod time.Time
 
 	for _, issue := range issues {
@@ -188,29 +215,57 @@ func (m *Monitor) poll(ctx context.Context) {
 
 		cached, known := m.state.IssueCache[issue.ID]
 
-		if !known {
-			// New issue — emit cve.discovered.
-			if err := m.emitDiscovered(ctx, issue, cveID); err != nil {
-				m.logger.Error("emit cve.discovered failed",
-					"cve_id", cveID,
-					"error", err,
-				)
-				continue
+		if known {
+			// Tracked issue — check for state or severity changes.
+			if cached.State != issue.State || cached.Severity != issue.Severity {
+				if err := m.emitStateChanged(ctx, issue, cveID, cached); err != nil {
+					m.logger.Error("emit cve.state_changed failed",
+						"cve_id", cveID,
+						"error", err,
+					)
+					continue
+				}
+				changedCount++
+
+				// Update cache with new state.
+				m.state.IssueCache[issue.ID] = issueState{
+					State:    issue.State,
+					Severity: issue.Severity,
+				}
+
+				// If it transitioned to a terminal state, remove from cache
+				// so we don't keep tracking it.
+				if !isActionable(issue.State) {
+					delete(m.state.IssueCache, issue.ID)
+				}
 			}
-			newCount++
-		} else if cached.State != issue.State || cached.Severity != issue.Severity {
-			// State or severity changed — emit cve.state_changed.
-			if err := m.emitStateChanged(ctx, issue, cveID, cached); err != nil {
-				m.logger.Error("emit cve.state_changed failed",
-					"cve_id", cveID,
-					"error", err,
-				)
-				continue
-			}
-			changedCount++
+			continue
 		}
 
-		// Update cache.
+		// New issue — only emit if it's in an actionable state and has
+		// affected packages that need work.
+		if !isActionable(issue.State) {
+			skippedCount++
+			continue
+		}
+
+		// Skip issues with no affected packages or where all packages
+		// are already "Released", "Not affected", or "Ignore".
+		if len(issue.AffectedPackages) > 0 && !hasAffectedPackages(issue.AffectedPackages) {
+			skippedCount++
+			continue
+		}
+
+		if err := m.emitDiscovered(ctx, issue, cveID); err != nil {
+			m.logger.Error("emit cve.discovered failed",
+				"cve_id", cveID,
+				"error", err,
+			)
+			continue
+		}
+		newCount++
+
+		// Cache the issue so we track future state changes.
 		m.state.IssueCache[issue.ID] = issueState{
 			State:    issue.State,
 			Severity: issue.Severity,
@@ -223,10 +278,11 @@ func (m *Monitor) poll(ctx context.Context) {
 		m.state.LastPoll = latestMod.Add(1 * time.Second)
 	}
 
-	if newCount > 0 || changedCount > 0 {
+	if newCount > 0 || changedCount > 0 || skippedCount > 0 {
 		m.logger.Info("events emitted",
 			"new", newCount,
 			"changed", changedCount,
+			"skipped", skippedCount,
 		)
 	}
 
