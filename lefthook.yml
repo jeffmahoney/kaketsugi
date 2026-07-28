@@ -1,5 +1,7 @@
 # lefthook.yml — commit this to the repo root
-min_version: 1.10.0
+min_version: 1.10.10            # list-form `glob:` requires >= 1.10.10
+assert_lefthook_installed: true  # fail loudly if a contributor never ran `lefthook install`
+glob_matcher: doublestar         # standard `**` semantics (0+ dirs); see note on excludes
 
 prepare-commit-msg:
   jobs:
@@ -10,6 +12,8 @@ prepare-commit-msg:
         esac
         git config user.email >/dev/null || \
           { echo "set git user.email"; exit 1; }
+        git config user.name >/dev/null || \
+          { echo "set git user.name"; exit 1; }
         user="$(git config user.name)"
         email="$(git config user.email)"
         git interpret-trailers --if-exists doNothing \
@@ -34,6 +38,10 @@ pre-commit:
             # individual files.  --new-from-rev limits *reporting* to your
             # changed lines; the glob above is what gates whether this job
             # runs at all.
+            #
+            # NOTE: govet is enabled by default here, which is why there is no
+            # separate `go vet ./...` job — it would duplicate this work and
+            # compile the whole module on every commit.
             run: golangci-lint run --new-from-rev=HEAD --fix
             stage_fixed: true
 
@@ -44,45 +52,70 @@ pre-commit:
     - name: gitleaks
       run: gitleaks git --staged --no-banner --redact .
 
-    - name: go vet
-      glob: "*.go"
-      run: go vet ./...
-      fail_text: "go vet found issues."
-
     - name: yaml lint
       glob: "*.{yaml,yml}"
-      exclude: "deploy/helm/**/templates/**"
+      # List form == globs. A bare string here would be treated as a REGEXP,
+      # where `**` is an invalid nested repetition operator.
+      exclude:
+        - "deploy/helm/**/templates/**"
+        - "deploy/helm/*/templates/*"
       run: yamllint {staged_files}
       fail_text: "YAML lint errors found."
 
     - name: json validate
       glob: "*.json"
       run: |
+        fail=0
         for f in {staged_files}; do
-          python3 -m json.tool "$f" > /dev/null || exit 1
+          python3 -m json.tool "$f" >/dev/null 2>&1 || \
+            { echo "  invalid JSON: $f"; fail=1; }
         done
+        exit $fail
       fail_text: "Invalid JSON in staged files."
 
+    # Non-blocking nudge. Untracked files aren't in the commit, but they ARE on
+    # disk, so every check above can pass against a tree that won't exist after
+    # push. pre-push/verify-clean-tree is the hard gate; this is early warning.
+    # (Relies on default output — do not add `skip_output: [success]` or this
+    # goes silent.)
+    - name: warn-untracked-go
+      run: |
+        untracked=$(git ls-files --others --exclude-standard -- '*.go')
+        if [ -n "$untracked" ]; then
+          printf '\n  Untracked .go files — not in this commit. Forgot to git add?\n'
+          printf '%s\n' "$untracked" | sed 's/^/      /'
+          printf '  (Stage them, or list in .git/info/exclude if intentional.)\n\n'
+        fi
+        exit 0
 
 pre-push:
   parallel: true
   jobs:
-    - name: golangci-lint-full
-      run: golangci-lint run ./...
-
-    - name: test
-      run: go test -race -shuffle=on ./...
+    # Build, lint, and test the EXACT commits being pushed, in a throwaway
+    # worktree — so unstaged/untracked files on disk cannot mask a broken
+    # changeset. Replaces the separate golangci-lint-full and test jobs, which
+    # ran against the working directory and therefore could not catch this.
+    - name: verify-clean-tree
+      run: |
+        set -e
+        tmp=$(mktemp -d)
+        trap 'git worktree remove --force "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
+        git worktree add --quiet --detach "$tmp" HEAD
+        cd "$tmp"
+        go build ./...
+        golangci-lint run ./...
+        go test -race -shuffle=on ./...
+      fail_text: "Clean-tree verification failed — is something missing from the commit?"
 
     - name: govulncheck
       run: govulncheck ./...
 
-# Optional — DCO enforcement, handy in kernel/openSUSE-adjacent repos.
 commit-msg:
   jobs:
     - name: dco-signoff
       run: |
         grep -qE '^Signed-off-by: .+ <.+@.+>' {1} || \
-         { echo "Missing Signed-off-by — commit with -s"; exit 1; }
+         { echo "Missing Signed-off-by — check git user.name / user.email"; exit 1; }
 
 post-merge:
   files: git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD
